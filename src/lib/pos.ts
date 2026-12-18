@@ -49,6 +49,18 @@ export async function returnWaiterItem(supabase: SupabaseClient, issueId: string
   if (error) throw error;
 }
 
+export async function adjustInventory(
+  supabase: SupabaseClient,
+  input: { productId: string; quantityDelta: number; notes?: string }
+): Promise<void> {
+  const { error } = await supabase.rpc("adjust_inventory", {
+    p_product_id: input.productId,
+    p_quantity_delta: input.quantityDelta,
+    p_notes: input.notes ?? null
+  });
+  if (error) throw error;
+}
+
 export async function listActiveProducts(supabase: SupabaseClient) {
   const { data, error } = await supabase.from("products")
     .select("*, categories(name), inventory_balances(quantity)")
