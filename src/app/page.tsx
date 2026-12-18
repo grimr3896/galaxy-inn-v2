@@ -90,8 +90,7 @@ export default function Home() {
       const {data,error} = await supabase.rpc("checkout_sale", {
         p_items:items,
         p_payments:[{method:payment,amount:Number(received || total)}],
-        p_discount:Number(discount),
-        p_notes:null
+        p_discount:Number(discount)
       });
       if (error) throw error;
       setNotice("Sale completed. Receipt ID: " + data);
@@ -222,9 +221,10 @@ export default function Home() {
     await run(async () => {
       const {data,error} = await supabase.rpc("settle_waiter_tab", {
         p_waiter_tab_id:tab.id, p_amount_received:Number(amount),
-        p_payment_method:method, p_notes:null
+        p_payment_method:method
       });
       if (error) throw error;
+      if (!data) throw new Error("Settlement did not return a result.");
       const result:any = data;
       setNotice(result.settled ? "Waiter tab fully settled." : "Partial collection recorded. Remaining: " + money(Number(result.remaining)));
       await load();
