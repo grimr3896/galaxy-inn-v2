@@ -225,7 +225,8 @@ export default function Home() {
         p_payment_method:method, p_notes:null
       });
       if (error) throw error;
-      setNotice(data.settled ? "Waiter tab fully settled." : "Partial collection recorded. Remaining: " + money(Number(data.remaining)));
+      const result:any = data;
+      setNotice(result.settled ? "Waiter tab fully settled." : "Partial collection recorded. Remaining: " + money(Number(result.remaining)));
       await load();
     });
   }
