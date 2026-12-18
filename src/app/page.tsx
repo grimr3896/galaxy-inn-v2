@@ -1,20 +1,358 @@
-"use client";import {useEffect,useMemo,useState} from "react";import type {Session} from "@supabase/supabase-js";import {db} from "@/lib/supabase";
-const nav=["Overview","Point of sale","Inventory","Waiters","Staff","Expenses","Reports"];const cash=(n:number)=>new Intl.NumberFormat("en-KE",{style:"currency",currency:"KES",maximumFractionDigits:0}).format(n||0);
-export default function Home(){const c=useMemo(()=>db(),[]);const [session,S]=useState<Session|null>(null),[loading,L]=useState(true),[email,E]=useState(""),[password,W]=useState(""),[section,Sec]=useState("Overview"),[error,Er]=useState(""),[note,N]=useState(""),[products,P]=useState<any[]>([]),[sales,Sa]=useState<any[]>([]),[summary,Su]=useState<any>({}),[staff,St]=useState<any[]>([]),[tabs,Ta]=useState<any[]>([]),[expenses,Ex]=useState<any[]>([]),[cart,Cart]=useState<any[]>([]),[method,M]=useState("cash"),[discount,D]=useState("0"),[received,R]=useState(""),[search,Q]=useState("");
-const role=String(session?.user.app_metadata?.role||"cashier"),admin=role==="admin"||role==="owner";
-async function load(){const [p,s,d,st,t,x]=await Promise.all([c.from("products").select("*,inventory_balances(quantity)").order("name"),c.from("sales").select("*").order("created_at",{ascending:false}).limit(10),c.from("daily_sales_summary").select("*").order("business_date",{ascending:false}).limit(1),c.from("staff_members").select("*").eq("is_active",true),c.from("waiter_tabs").select("*,staff_members(full_name),waiter_issues(id,quantity,returned_quantity,products(name))").eq("status","open"),c.from("expenses").select("*").order("incurred_at",{ascending:false}).limit(10)]);if(p.data)P(p.data);if(s.data)Sa(s.data);if(d.data)Su(d.data[0]||{});if(st.data)St(st.data);if(t.data)Ta(t.data);if(x.data)Ex(x.data)}
-useEffect(()=>{c.auth.getSession().then(({data})=>{S(data.session);L(false)});const {data:{subscription}}=c.auth.onAuthStateChange((_e,s)=>{S(s);L(false)});return()=>subscription.unsubscribe()},[c]);useEffect(()=>{if(session)load()},[session]);
-async function act(fn:()=>Promise<void>){Er("");N("");try{await fn()}catch(e:any){Er(e.message||"Action failed")}}
-if(loading)return <div className="login">Loading…</div>;
-if(!session)return <main className="login"><div className="box"><h1>Galaxy Inn</h1><p>Sign in to the cashier workspace.</p><form onSubmit={e=>{e.preventDefault();act(async()=>{const {error}=await c.auth.signInWithPassword({email,password});if(error)throw error})}}><label>Email<input type="email" required value={email} onChange={e=>E(e.target.value)}/></label><label>Password<input type="password" required value={password} onChange={e=>W(e.target.value)}/></label><button>Sign in securely</button></form>{error&&<p className="error">{error}</p>}</div></main>;
-const total=cart.reduce((n,x)=>n+x.qty*(x.kind==="shot"?Number(x.p.shot_price):Number(x.p.bottle_price)),0)-Number(discount||0),filtered=products.filter(p=>(p.name+" "+(p.brand||"")).toLowerCase().includes(search.toLowerCase()));
-return <main className="shell"><aside><div className="brand"><h2>GALAXY INN</h2><small>POS WORKSPACE</small></div>{nav.map(x=><button className={section===x?"active":""} key={x} onClick={()=>Sec(x)}>◦　{x}</button>)}<div className="account"><b>{session.user.email}</b><p>{role.toUpperCase()}</p><button onClick={()=>c.auth.signOut()}>Sign out</button></div></aside><section className="main"><header><div><small>GALAXY INN / {section.toUpperCase()}</small><h1>{section}</h1></div><span>● Live database</span></header>{error&&<div className="alert error">{error}</div>}{note&&<div className="alert">{note}</div>}
-{section==="Overview"&&<><h2>Business snapshot</h2><div className="metrics"><Metric title="Today's net sales" value={cash(Number(summary.net_sales||0))} foot={(summary.transaction_count||0)+" transactions"}/><Metric title="Collected" value={cash(Number(summary.amount_collected||0))} foot="Payments received"/><Metric title="Products" value={String(products.length)} foot="Catalogue items"/><Metric title="Open waiter tabs" value={String(tabs.length)} foot="Awaiting cashier"/></div><div className="panel"><h3>Recent sales</h3><table><thead><tr><th>Receipt</th><th>Date</th><th>Status</th><th>Total</th></tr></thead><tbody>{sales.map(s=><tr key={s.id}><td>#{s.receipt_number}</td><td>{new Date(s.created_at).toLocaleString("en-KE")}</td><td>{s.status}</td><td>{cash(Number(s.total))}</td></tr>)}</tbody></table></div></>}
-{section==="Point of sale"&&<div className="pos"><div className="panel"><h3>Product catalogue</h3><input placeholder="Search products" value={search} onChange={e=>Q(e.target.value)}/><div className="cards">{filtered.map(p=><article key={p.id}><b>{p.name}</b><small>{p.brand||p.product_type}</small><strong>{cash(Number(p.bottle_price))}</strong><button onClick={()=>Cart(a=>[...a,{p,kind:p.product_type==="food"?"unit":"bottle",qty:1}])}>Add bottle / unit</button>{p.shot_price!==null&&<button className="soft" onClick={()=>Cart(a=>[...a,{p,kind:"shot",qty:1}])}>Add shot {cash(Number(p.shot_price))}</button></article>)}</div></div><div className="panel"><h3>Current sale</h3>{cart.map((x,i)=><div className="line" key={i}><span>{x.p.name} · {x.kind}</span><span><button className="soft" onClick={()=>Cart(a=>a.map((v,j)=>j===i?{...v,qty:Math.max(1,v.qty-1)}:v))}>−</button> {x.qty} <button className="soft" onClick={()=>Cart(a=>a.map((v,j)=>j===i?{...v,qty:v.qty+1}:v))}>+</button></span></div>)}<label>Discount<input type="number" min="0" value={discount} onChange={e=>D(e.target.value)}/></label><h2>Total {cash(Math.max(0,total))}</h2><label>Payment<select value={method} onChange={e=>M(e.target.value)}><option value="cash">Cash</option><option value="mpesa">M-Pesa</option><option value="card">Card</option><option value="bank">Bank</option></select></label><label>Amount received<input type="number" value={received} placeholder={String(total)} onChange={e=>R(e.target.value)}/></label><button disabled={!cart.length} onClick={()=>act(async()=>{const items=cart.map(x=>({product_id:x.p.id,quantity:x.qty,sale_type:x.kind,unit_price:x.kind==="shot"?Number(x.p.shot_price):Number(x.p.bottle_price),...(x.kind==="shot"?{volume_ml:Number(x.p.shot_size_ml)}:{})}));const {data,error}=await c.rpc("checkout_sale",{p_items:items,p_payments:[{method,amount:Number(received||total)}],p_discount:Number(discount),p_notes:null});if(error)throw error;N("Sale completed. Receipt "+data);Cart([]);D("0");R("");await load()})}>Complete sale</button><button className="soft" onClick={()=>Cart([])}>Clear cart</button></div></div>}
-{section==="Inventory"&&<div className="cols"><div className="panel"><h3>Stock catalogue</h3><table><thead><tr><th>Product</th><th>Stock base units</th><th>Retail</th></tr></thead><tbody>{products.map(p=><tr key={p.id}><td>{p.name}</td><td>{(p.inventory_balances?.[0]?.quantity||p.inventory_balances?.quantity||0)+(p.unit==="ml"?" ml":"")}</td><td>{cash(Number(p.bottle_price))}</td></tr>)}</tbody></table></div><div className="panel"><h3>Add product</h3><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act(async()=>{const {error}=await c.from("products").insert({name:String(f.get("name")),brand:String(f.get("brand"))||null,product_type:String(f.get("type")),unit:"ml",bottle_size_ml:Number(f.get("size")),shot_size_ml:Number(f.get("shot")),cost_price:Number(f.get("cost")),bottle_price:Number(f.get("price")),shot_price:Number(f.get("shotprice"))});if(error)throw error;N("Product added.");await load()})}}><label>Name<input name="name" required/></label><label>Brand<input name="brand"/></label><label>Type<select name="type"><option>spirit</option><option>beer</option><option>wine</option><option>mixer</option><option>food</option><option>other</option></select></label><label>Bottle ml<input name="size" type="number" defaultValue="750"/></label><label>Shot ml<input name="shot" type="number" defaultValue="30"/></label><label>Cost<input name="cost" type="number" defaultValue="0"/></label><label>Bottle price<input name="price" type="number" defaultValue="0"/></label><label>Shot price<input name="shotprice" type="number" defaultValue="0"/></label><button disabled={!admin}>Save product</button></form><h3>Receive stock</h3><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act(async()=>{const qty=Number(f.get("qty")),cost=Number(f.get("cost"));const {data:p,error}=await c.from("purchases").insert({status:"draft",subtotal:qty*cost,total:qty*cost}).select("id").single();if(error)throw error;const {error:ie}=await c.from("purchase_items").insert({purchase_id:p.id,product_id:String(f.get("product")),quantity:qty,unit_cost:cost});if(ie)throw ie;const {error:re}=await c.rpc("receive_purchase",{p_purchase_id:p.id});if(re)throw re;N("Purchase received.");await load()})}}><label>Product<select name="product">{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Bottles / units<input name="qty" type="number" min=".001" step=".001" defaultValue="1"/></label><label>Unit cost<input name="cost" type="number" defaultValue="0"/></label><button disabled={!admin}>Receive stock (admin)</button></form></div></div>}
-{section==="Waiters"&&<div className="cols"><div className="panel"><h3>Open waiter tab</h3><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act(async()=>{const {error}=await c.from("waiter_tabs").insert({waiter_id:String(f.get("waiter")),table_label:String(f.get("table"))||null});if(error)throw error;N("Tab opened.");await load()})}}><label>Waiter<select name="waiter">{staff.filter(x=>x.role==="waiter").map(x=><option key={x.id} value={x.id}>{x.full_name}</option>)}</select></label><label>Table<input name="table"/></label><button>Open tab</button></form><h3>Issue stock</h3><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act(async()=>{const {error}=await c.rpc("issue_waiter_item",{p_waiter_tab_id:String(f.get("tab")),p_product_id:String(f.get("product")),p_quantity:Number(f.get("qty")),p_sale_type:String(f.get("type"))});if(error)throw error;N("Stock issued.");await load()})}}><label>Tab<select name="tab">{tabs.map(t=><option key={t.id} value={t.id}>{t.staff_members?.full_name}</option>)}</select></label><label>Product<select name="product">{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Quantity<input name="qty" type="number" defaultValue="1"/></label><label>Type<select name="type"><option value="bottle">Bottle</option><option value="shot">Shot</option><option value="unit">Unit</option></select></label><button>Issue stock</button></form></div><div className="panel"><h3>Outstanding waiter stock</h3>{tabs.map(t=><div className="line" key={t.id}><b>{t.staff_members?.full_name}</b><span>{(t.waiter_issues||[]).map((i:any)=><div key={i.id}>{i.products?.name}: {i.quantity-i.returned_quantity} left <button className="soft" onClick={()=>{const q=prompt("Quantity returned?");if(q)act(async()=>{const {error}=await c.rpc("return_waiter_item",{p_issue_id:i.id,p_quantity:Number(q)});if(error)throw error;N("Return saved.");await load()})}}>Return</button></div>)}</span></div>)}</div></div>}
-{section==="Staff"&&<div className="cols"><div className="panel"><h3>Add staff</h3><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act(async()=>{const {error}=await c.from("staff_members").insert({full_name:String(f.get("name")),staff_code:String(f.get("code"))||null,phone:String(f.get("phone"))||null,role:String(f.get("role"))});if(error)throw error;N("Staff added.");await load()})}}><label>Name<input name="name" required/></label><label>Staff code<input name="code"/></label><label>Phone<input name="phone"/></label><label>Role<select name="role"><option value="waiter">Waiter</option><option value="bartender">Bartender</option><option value="other">Other</option></select></label><button>Add staff</button></form><small>Waiters are staff records, not login users.</small></div><div className="panel"><h3>Staff directory</h3>{staff.map(x=><div className="line" key={x.id}>{x.full_name}<b>{x.role}</b></div>)}</div></div>}
-{section==="Expenses"&&<div className="cols"><div className="panel"><h3>Record expense</h3><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act(async()=>{const {error}=await c.from("expenses").insert({category:String(f.get("category")),description:String(f.get("description")),amount:Number(f.get("amount")),payment_method:String(f.get("method"))});if(error)throw error;N("Expense recorded.");await load()})}}><label>Category<input name="category" required/></label><label>Description<input name="description" required/></label><label>Amount KES<input name="amount" type="number" min=".01" required/></label><label>Payment<select name="method"><option value="cash">Cash</option><option value="mpesa">M-Pesa</option></select></label><button>Save expense</button></form></div><div className="panel"><h3>Recent expenses</h3>{expenses.map(x=><div className="line" key={x.id}>{x.description}<b>{cash(Number(x.amount))}</b></div>)}</div></div>}
-{section==="Reports"&&<><div className="metrics"><Metric title="Net sales" value={cash(Number(summary.net_sales||0))} foot="Today"/><Metric title="Collected" value={cash(Number(summary.amount_collected||0))} foot="Today"/><Metric title="Discounts" value={cash(Number(summary.discounts||0))} foot="Today"/><Metric title="Transactions" value={String(summary.transaction_count||0)} foot="Today"/></div><div className="panel"><h3>Recent sales</h3><table><tbody>{sales.map(s=><tr key={s.id}><td>#{s.receipt_number}</td><td>{new Date(s.created_at).toLocaleString()}</td><td>{s.status}</td><td>{cash(Number(s.total))}</td></tr>)}</tbody></table></div></>}
-<footer>Galaxy Inn · KES · Africa/Nairobi · No offline transaction synchronisation</footer></section></main>}
-function Metric({title,value,foot}:{title:string;value:string;foot:string}){return <div className="metric"><small>{title}</small><b>{value}</b><span>{foot}</span></div>}
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { db } from "@/lib/supabase";
+
+const sections = ["Overview", "Point of sale", "Inventory", "Waiters", "Staff", "Expenses", "Reports"];
+const money = (n:number) => new Intl.NumberFormat("en-KE", {style:"currency",currency:"KES",maximumFractionDigits:0}).format(n || 0);
+
+export default function Home() {
+  const supabase = useMemo(() => db(), []);
+  const [session, setSession] = useState<Session|null>(null);
+  const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [section, setSection] = useState("Overview");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [products, setProducts] = useState<any[]>([]);
+  const [sales, setSales] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>({});
+  const [staff, setStaff] = useState<any[]>([]);
+  const [tabs, setTabs] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<any[]>([]);
+  const [cart, setCart] = useState<any[]>([]);
+  const [search, setSearch] = useState("");
+  const [payment, setPayment] = useState("cash");
+  const [discount, setDiscount] = useState("0");
+  const [received, setReceived] = useState("");
+  const role = String(session?.user.app_metadata?.role || "cashier");
+  const admin = role === "admin" || role === "owner";
+
+  async function load() {
+    const results = await Promise.all([
+      supabase.from("products").select("*,inventory_balances(quantity)").order("name"),
+      supabase.from("sales").select("*").order("created_at", {ascending:false}).limit(10),
+      supabase.from("daily_sales_summary").select("*").order("business_date", {ascending:false}).limit(1),
+      supabase.from("staff_members").select("*").eq("is_active", true).order("full_name"),
+      supabase.from("waiter_tabs").select("*,staff_members(full_name),waiter_issues(id,quantity,returned_quantity,products(name))").eq("status", "open"),
+      supabase.from("expenses").select("*").order("incurred_at", {ascending:false}).limit(10)
+    ]);
+    if (results[0].data) setProducts(results[0].data);
+    if (results[1].data) setSales(results[1].data);
+    if (results[2].data) setSummary(results[2].data[0] || {});
+    if (results[3].data) setStaff(results[3].data);
+    if (results[4].data) setTabs(results[4].data);
+    if (results[5].data) setExpenses(results[5].data);
+  }
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({data}) => { setSession(data.session); setLoading(false); });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, next) => { setSession(next); setLoading(false); });
+    return () => subscription.unsubscribe();
+  }, [supabase]);
+  useEffect(() => { if (session) load(); }, [session]);
+
+  async function run(action:() => Promise<void>) {
+    setError(""); setNotice("");
+    try { await action(); } catch (e:any) { setError(e?.message || "Action failed"); }
+  }
+
+  async function signIn(e:React.FormEvent) {
+    e.preventDefault();
+    await run(async () => {
+      const {error} = await supabase.auth.signInWithPassword({email,password});
+      if (error) throw error;
+    });
+  }
+
+  function addToCart(product:any, kind:string) {
+    setCart(current => [...current, {product,kind,quantity:1}]);
+  }
+
+  function changeQty(index:number, delta:number) {
+    setCart(current => current.map((line,i) => i === index ? {...line,quantity:Math.max(1,line.quantity+delta)} : line));
+  }
+
+  const total = cart.reduce((sum,line) => sum + line.quantity * Number(line.kind === "shot" ? line.product.shot_price : line.product.bottle_price), 0) - Number(discount || 0);
+  const filteredProducts = products.filter(p => (p.name + " " + (p.brand || "")).toLowerCase().includes(search.toLowerCase()));
+
+  async function completeSale() {
+    await run(async () => {
+      if (!cart.length) throw new Error("Add products to the cart first.");
+      const items = cart.map(line => ({
+        product_id:line.product.id,
+        quantity:line.quantity,
+        sale_type:line.kind,
+        unit_price:Number(line.kind === "shot" ? line.product.shot_price : line.product.bottle_price),
+        ...(line.kind === "shot" ? {volume_ml:Number(line.product.shot_size_ml)} : {})
+      }));
+      const {data,error} = await supabase.rpc("checkout_sale", {
+        p_items:items,
+        p_payments:[{method:payment,amount:Number(received || total)}],
+        p_discount:Number(discount),
+        p_notes:null
+      });
+      if (error) throw error;
+      setNotice("Sale completed. Receipt ID: " + data);
+      setCart([]); setDiscount("0"); setReceived("");
+      await load();
+    });
+  }
+
+  async function addProduct(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await run(async () => {
+      const f = new FormData(e.currentTarget);
+      const {error} = await supabase.from("products").insert({
+        name:String(f.get("name")),
+        brand:String(f.get("brand")) || null,
+        product_type:String(f.get("type")),
+        unit:String(f.get("unit")),
+        bottle_size_ml:Number(f.get("size")) || null,
+        shot_size_ml:Number(f.get("shot")) || null,
+        cost_price:Number(f.get("cost")),
+        bottle_price:Number(f.get("price")),
+        shot_price:Number(f.get("shotprice")) || null
+      });
+      if (error) throw error;
+      setNotice("Product added.");
+      await load();
+    });
+  }
+
+  async function receiveStock(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await run(async () => {
+      const f = new FormData(e.currentTarget);
+      const quantity = Number(f.get("quantity"));
+      const unitCost = Number(f.get("unit_cost"));
+      const {data:purchase,error} = await supabase.from("purchases").insert({
+        status:"draft", subtotal:quantity*unitCost, total:quantity*unitCost,
+        invoice_number:String(f.get("invoice")) || null
+      }).select("id").single();
+      if (error) throw error;
+      const {error:itemError} = await supabase.from("purchase_items").insert({
+        purchase_id:purchase.id, product_id:String(f.get("product")),
+        quantity, unit_cost:unitCost
+      });
+      if (itemError) throw itemError;
+      const {error:receiveError} = await supabase.rpc("receive_purchase",{p_purchase_id:purchase.id});
+      if (receiveError) throw receiveError;
+      setNotice("Purchase received and stock updated.");
+      await load();
+    });
+  }
+
+  async function addStaff(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await run(async () => {
+      const f = new FormData(e.currentTarget);
+      const {error} = await supabase.from("staff_members").insert({
+        full_name:String(f.get("name")), staff_code:String(f.get("code")) || null,
+        phone:String(f.get("phone")) || null, role:String(f.get("role"))
+      });
+      if (error) throw error;
+      setNotice("Staff member added.");
+      await load();
+    });
+  }
+
+  async function addExpense(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await run(async () => {
+      const f = new FormData(e.currentTarget);
+      const {error} = await supabase.from("expenses").insert({
+        category:String(f.get("category")), description:String(f.get("description")),
+        amount:Number(f.get("amount")), payment_method:String(f.get("method"))
+      });
+      if (error) throw error;
+      setNotice("Expense recorded.");
+      await load();
+    });
+  }
+
+  async function openTab(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await run(async () => {
+      const f = new FormData(e.currentTarget);
+      const {error} = await supabase.from("waiter_tabs").insert({
+        waiter_id:String(f.get("waiter")), table_label:String(f.get("table")) || null
+      });
+      if (error) throw error;
+      setNotice("Waiter tab opened.");
+      await load();
+    });
+  }
+
+  async function issueStock(e:React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await run(async () => {
+      const f = new FormData(e.currentTarget);
+      const {error} = await supabase.rpc("issue_waiter_item", {
+        p_waiter_tab_id:String(f.get("tab")), p_product_id:String(f.get("product")),
+        p_quantity:Number(f.get("quantity")), p_sale_type:String(f.get("type"))
+      });
+      if (error) throw error;
+      setNotice("Stock issued to waiter.");
+      await load();
+    });
+  }
+
+  async function returnStock(issue:any) {
+    const answer = window.prompt("Quantity returned?", String(issue.quantity - issue.returned_quantity));
+    if (!answer) return;
+    await run(async () => {
+      const {error} = await supabase.rpc("return_waiter_item",{p_issue_id:issue.id,p_quantity:Number(answer)});
+      if (error) throw error;
+      setNotice("Waiter return recorded.");
+      await load();
+    });
+  }
+
+  if (loading) return <main className="login">Loading secure workspace…</main>;
+  if (!session) return (
+    <main className="login"><div className="box">
+      <h1>Galaxy Inn</h1><p>Sign in to the cashier workspace.</p>
+      <form onSubmit={signIn}>
+        <label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+        <label>Password<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <button>Sign in securely</button>
+      </form>
+      {error && <p className="error">{error}</p>}
+    </div></main>
+  );
+
+  return (
+    <main className="shell">
+      <aside>
+        <div className="brand"><h2>GALAXY INN</h2><small>POS WORKSPACE</small></div>
+        {sections.map(item => <button key={item} className={section===item ? "active" : ""} onClick={()=>setSection(item)}>◦　{item}</button>)}
+        <div className="account"><b>{session.user.email}</b><p>{role.toUpperCase()}</p><button onClick={()=>supabase.auth.signOut()}>Sign out</button></div>
+      </aside>
+      <section className="main">
+        <header><div><small>GALAXY INN / {section.toUpperCase()}</small><h1>{section}</h1></div><span>● Live database</span></header>
+        {error && <div className="alert error">{error}</div>}
+        {notice && <div className="alert">{notice}</div>}
+
+        {section === "Overview" && <>
+          <h2>Business snapshot</h2>
+          <div className="metrics">
+            <Metric title="Today's net sales" value={money(Number(summary.net_sales||0))} foot={(summary.transaction_count||0)+" transactions"}/>
+            <Metric title="Amount collected" value={money(Number(summary.amount_collected||0))} foot="Payments received"/>
+            <Metric title="Products" value={String(products.length)} foot="Catalogue items"/>
+            <Metric title="Open waiter tabs" value={String(tabs.length)} foot="Awaiting cashier"/>
+          </div>
+          <div className="panel"><h3>Recent sales</h3><SalesTable sales={sales}/></div>
+        </>}
+
+        {section === "Point of sale" && <div className="pos">
+          <div className="panel"><h3>Product catalogue</h3>
+            <input placeholder="Search products…" value={search} onChange={e=>setSearch(e.target.value)}/>
+            <div className="cards">{filteredProducts.map(product => <article key={product.id}>
+              <b>{product.name}</b><small>{product.brand || product.product_type}</small>
+              <strong>{money(Number(product.bottle_price))}</strong>
+              <button onClick={()=>addToCart(product,product.product_type==="food"?"unit":"bottle")}>Add bottle / unit</button>
+              {product.shot_price !== null && <button className="soft" onClick={()=>addToCart(product,"shot")}>Add shot · {money(Number(product.shot_price))}</button>}
+            </article>)}</div>
+          </div>
+          <div className="panel"><h3>Current sale</h3>
+            {cart.map((line,index)=><div className="line" key={index}>
+              <span>{line.product.name} · {line.kind}</span>
+              <span><button className="soft" onClick={()=>changeQty(index,-1)}>−</button> {line.quantity} <button className="soft" onClick={()=>changeQty(index,1)}>+</button></span>
+            </div>)}
+            <label>Discount<input type="number" min="0" value={discount} onChange={e=>setDiscount(e.target.value)}/></label>
+            <h2>Total {money(Math.max(0,total))}</h2>
+            <label>Payment method<select value={payment} onChange={e=>setPayment(e.target.value)}>
+              <option value="cash">Cash</option><option value="mpesa">M-Pesa</option><option value="card">Card</option><option value="bank">Bank</option>
+            </select></label>
+            <label>Amount received<input type="number" value={received} placeholder={String(total)} onChange={e=>setReceived(e.target.value)}/></label>
+            <button disabled={!cart.length} onClick={completeSale}>Complete sale</button>
+            <button className="soft" onClick={()=>setCart([])}>Clear cart</button>
+          </div>
+        </div>}
+
+        {section === "Inventory" && <div className="cols">
+          <div className="panel"><h3>Stock catalogue</h3><table><thead><tr><th>Product</th><th>Stock</th><th>Retail</th></tr></thead><tbody>
+            {products.map(p=><tr key={p.id}><td>{p.name}</td><td>{p.inventory_balances?.[0]?.quantity ?? p.inventory_balances?.quantity ?? 0} {p.unit}</td><td>{money(Number(p.bottle_price))}</td></tr>)}
+          </tbody></table></div>
+          <div className="panel"><h3>Add product</h3>
+            <form onSubmit={addProduct}>
+              <label>Name<input name="name" required/></label><label>Brand<input name="brand"/></label>
+              <label>Type<select name="type"><option value="spirit">Spirit</option><option value="beer">Beer</option><option value="wine">Wine</option><option value="mixer">Mixer</option><option value="food">Food</option><option value="other">Other</option></select></label>
+              <label>Stock unit<select name="unit"><option value="ml">Millilitres (bottles)</option><option value="unit">Individual units</option></select></label>
+              <label>Bottle size ml<input name="size" type="number" defaultValue="750"/></label><label>Shot size ml<input name="shot" type="number" defaultValue="30"/></label>
+              <label>Cost price<input name="cost" type="number" min="0" defaultValue="0"/></label><label>Bottle / unit price<input name="price" type="number" min="0" defaultValue="0"/></label><label>Shot price<input name="shotprice" type="number" min="0" defaultValue="0"/></label>
+              <button disabled={!admin}>Save product</button>
+            </form>
+            <h3>Receive stock</h3>
+            <form onSubmit={receiveStock}>
+              <label>Product<select name="product">{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>Quantity (bottles / units)<input name="quantity" type="number" min="0.001" step="0.001" defaultValue="1"/></label>
+              <label>Unit cost<input name="unit_cost" type="number" min="0" defaultValue="0"/></label>
+              <label>Invoice number<input name="invoice"/></label>
+              <button disabled={!admin}>Receive purchase · Admin</button>
+            </form>
+          </div>
+        </div>}
+
+        {section === "Waiters" && <div className="cols">
+          <div className="panel"><h3>Open waiter tab</h3>
+            <form onSubmit={openTab}><label>Waiter<select name="waiter" required>{staff.filter(s=>s.role==="waiter").map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label><label>Table / location<input name="table"/></label><button>Open tab</button></form>
+            <h3>Issue stock</h3>
+            <form onSubmit={issueStock}>
+              <label>Open tab<select name="tab">{tabs.map(t=><option key={t.id} value={t.id}>{t.staff_members?.full_name} · {t.table_label||"No table"}</option>)}</select></label>
+              <label>Product<select name="product">{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>Quantity<input name="quantity" type="number" min="0.001" step="0.001" defaultValue="1"/></label>
+              <label>Sale type<select name="type"><option value="bottle">Bottle</option><option value="shot">Shot</option><option value="unit">Unit</option></select></label>
+              <button>Issue stock</button>
+            </form>
+          </div>
+          <div className="panel"><h3>Outstanding waiter stock</h3>
+            {tabs.map(tab=><div className="waiter" key={tab.id}><b>{tab.staff_members?.full_name}</b><small>{tab.table_label || "No table"}</small>
+              {(tab.waiter_issues||[]).map((item:any)=><div className="line" key={item.id}>
+                <span>{item.products?.name}: {item.quantity-item.returned_quantity} outstanding</span>
+                <button className="soft" onClick={()=>returnStock(item)}>Record return</button>
+              </div>)}
+            </div>)}
+          </div>
+        </div>}
+
+        {section === "Staff" && <div className="cols">
+          <div className="panel"><h3>Add staff member</h3><form onSubmit={addStaff}>
+            <label>Full name<input name="name" required/></label><label>Staff code<input name="code"/></label><label>Phone<input name="phone"/></label>
+            <label>Role<select name="role"><option value="waiter">Waiter</option><option value="bartender">Bartender</option><option value="other">Other</option></select></label><button>Add staff</button>
+          </form><small>Waiters are staff records, not system login accounts.</small></div>
+          <div className="panel"><h3>Staff directory</h3>{staff.map(s=><div className="line" key={s.id}><span>{s.full_name}</span><b>{s.role}</b></div>)}</div>
+        </div>}
+
+        {section === "Expenses" && <div className="cols">
+          <div className="panel"><h3>Record expense</h3><form onSubmit={addExpense}>
+            <label>Category<input name="category" required/></label><label>Description<input name="description" required/></label>
+            <label>Amount KES<input name="amount" type="number" min="0.01" step="0.01" required/></label>
+            <label>Payment<select name="method"><option value="cash">Cash</option><option value="mpesa">M-Pesa</option><option value="bank">Bank</option></select></label><button>Save expense</button>
+          </form></div>
+          <div className="panel"><h3>Recent expenses</h3>{expenses.map(x=><div className="line" key={x.id}><span>{x.description}<small>{x.category}</small></span><b>{money(Number(x.amount))}</b></div>)}</div>
+        </div>}
+
+        {section === "Reports" && <><div className="metrics">
+          <Metric title="Net sales" value={money(Number(summary.net_sales||0))} foot="Today"/>
+          <Metric title="Collected" value={money(Number(summary.amount_collected||0))} foot="Today"/>
+          <Metric title="Discounts" value={money(Number(summary.discounts||0))} foot="Today"/>
+          <Metric title="Transactions" value={String(summary.transaction_count||0)} foot="Today"/>
+        </div><div className="panel"><h3>Recent sales</h3><SalesTable sales={sales}/></div></>}
+
+        <footer>Galaxy Inn · KES · Africa/Nairobi · No offline transaction synchronisation</footer>
+      </section>
+    </main>
+  );
+}
+
+function Metric({title,value,foot}:{title:string;value:string;foot:string}) {
+  return <div className="metric"><small>{title}</small><b>{value}</b><span>{foot}</span></div>;
+}
+function SalesTable({sales}:{sales:any[]}) {
+  return <table><thead><tr><th>Receipt</th><th>Date</th><th>Status</th><th>Total</th></tr></thead><tbody>
+    {sales.map(s=><tr key={s.id}><td>#{s.receipt_number}</td><td>{new Date(s.created_at).toLocaleString("en-KE")}</td><td>{s.status}</td><td>{money(Number(s.total))}</td></tr>)}
+  </tbody></table>;
+}
