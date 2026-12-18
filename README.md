@@ -1,39 +1,34 @@
 # Galaxy Inn POS v2
 
-Cashier-led hospitality POS backend for Galaxy Inn.
+Mobile-first cashier-led POS built with Next.js App Router, React, TypeScript and Supabase.
 
-## Live backend
-- Supabase project: galaxy (EU West), PostgreSQL 17
-- Currency: KES; timezone: Africa/Nairobi
-- Supabase Auth with Row Level Security on all public tables
+## Implemented workspace
+- Supabase email/password sign-in
+- Overview metrics and recent sales
+- Cashier POS for bottle/unit and shot sales, discounts and atomic checkout
+- Product catalogue and stock receiving
+- Waiter tabs, cashier stock issuance and returns
+- Staff directory and expense entry
+- Sales summary reporting
 
-## Modules
-- Profiles, roles, business settings
-- Product catalogue, categories, suppliers and purchase records
-- Inventory balance and movement ledger
-- Bottle and measured-shot stock accounting in millilitres
-- Atomic checkout with split payments, stock deduction and audit trail
-- Cashier sessions and reconciliation
-- Waiter tabs, stock issues, returns and collections
-- Expenses and audit logs
-
-## Operating rules
-- All sales go through the cashier.
-- Waiters do not log in. They are staff records linked to waiter tabs.
+## Business rules
+- Every sale is processed by the cashier.
+- Waiters are staff records, not system login accounts.
 - No offline transaction synchronisation.
-- Admin authorization uses trusted app_metadata.role, never user-editable user_metadata.
-- Never expose the service-role key to the browser.
+- Authorization uses trusted app_metadata.role, never user-editable user_metadata.
+- Never expose the Supabase service-role key in browser code.
 
-## Environment
-Copy .env.example to .env.local and set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.
+## Local setup
+1. Copy .env.example to .env.local.
+2. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.
+3. Run npm install, then npm run dev.
+4. Run npm run typecheck and npm run build before deployment.
 
-## Core RPCs
-- checkout_sale: atomically completes a sale, payments, inventory deduction and audit record.
-- receive_purchase: receives a draft purchase and adds stock (admin/owner only).
-- issue_waiter_item / return_waiter_item: tracks stock issued to waiters and returned stock.
+## Admin provisioning blocker
+Both requested admin identities were checked in Supabase Auth and neither currently exists. The available connector does not expose an Auth Admin create/invite-user action. Create both accounts in Supabase Dashboard > Authentication > Users, then assign trusted app_metadata.role=admin. Do not insert directly into auth.users or commit passwords.
 
-## Admin setup status
-The two requested admin accounts are not yet provisioned. They must be created through Supabase Auth Admin and assigned app_metadata.role=admin. The connected Supabase tools available in this session do not expose Auth Admin create-user, so I could not safely create or set their passwords.
+## Database migration source
+Ten migrations are already recorded in the live Supabase project, but their original SQL bodies were not retained in Git. This repository does not invent SQL pretending to be those originals. A reviewed baseline including tables, constraints, indexes, RLS policies, grants, views and private/public RPC definitions must be generated and reconciled before a fresh-project bootstrap.
 
-## Scope limitation
-The repository was empty at inspection. The live database has been provisioned, but the full UI, end-to-end tests, and checked-in versioned SQL migrations are not complete. This is a backend foundation, not a production-ready complete POS.
+## Release status
+The live backend and application foundation are in place, but this is not production-certified. Admin provisioning, environment configuration, CI build, authenticated end-to-end RLS tests and a clean migration replay remain release gates.

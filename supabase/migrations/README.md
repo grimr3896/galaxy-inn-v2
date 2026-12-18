@@ -1,0 +1,3 @@
+The production database currently records ten migrations: galaxy_inn_pos_core; galaxy_atomic_checkout_and_seed; galaxy_inventory_receiving; galaxy_security_hardening; galaxy_policy_performance_cleanup; galaxy_waiters_are_staff_not_users; galaxy_waiter_stock_issuance_returns; galaxy_transaction_write_hardening; fix_inventory_adjustment_negative_stock; galaxy_reporting_views.
+
+The original SQL bodies were not retained in Git. Do not fabricate migration files or replay guessed SQL against production. Generate a reviewed baseline containing table definitions, constraints, indexes, RLS policies, grants, views, and private/public RPCs, then reconcile it with existing migration history before fresh environment provisioning.
