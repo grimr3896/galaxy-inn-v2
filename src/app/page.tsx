@@ -35,7 +35,7 @@ export default function Home() {
       supabase.from("sales").select("*").order("created_at", {ascending:false}).limit(10),
       supabase.from("daily_sales_summary").select("*").order("business_date", {ascending:false}).limit(1),
       supabase.from("staff_members").select("*").eq("is_active", true).order("full_name"),
-      supabase.from("waiter_tabs").select("*,staff_members(full_name),waiter_issues(id,quantity,returned_quantity,products(name))").eq("status", "open"),
+      supabase.from("waiter_tabs").select("*,staff_members(full_name),waiter_issues(id,quantity,returned_quantity,sale_type,status,products(name,bottle_price,shot_price))").eq("status", "open"),
       supabase.from("expenses").select("*").order("incurred_at", {ascending:false}).limit(10)
     ]);
     if (results[0].data) setProducts(results[0].data);
@@ -210,6 +210,26 @@ export default function Home() {
     });
   }
 
+  async function collectWaiterTab(tab:any) {
+    const issues = tab.waiter_issues || [];
+    const due = issues.filter((item:any)=>item.status==="issued" || item.status==="partially_returned")
+      .reduce((sum:number,item:any)=>sum + (Number(item.quantity)-Number(item.returned_quantity)) *
+        Number(item.sale_type==="shot" ? item.products?.shot_price || 0 : item.products?.bottle_price || 0),0);
+    const amount = window.prompt("Outstanding due: KES " + due.toFixed(2) + "\nAmount received?", due.toFixed(2));
+    if (amount === null) return;
+    const method = window.prompt("Payment method: cash, mpesa, card, other", "cash");
+    if (!method) return;
+    await run(async () => {
+      const {data,error} = await supabase.rpc("settle_waiter_tab", {
+        p_waiter_tab_id:tab.id, p_amount_received:Number(amount),
+        p_payment_method:method, p_notes:null
+      });
+      if (error) throw error;
+      setNotice(data.settled ? "Waiter tab fully settled." : "Partial collection recorded. Remaining: " + money(Number(data.remaining)));
+      await load();
+    });
+  }
+
   if (loading) return <main className="login">Loading secure workspace…</main>;
   if (!session) return (
     <main className="login"><div className="box">
@@ -309,7 +329,8 @@ export default function Home() {
             </form>
           </div>
           <div className="panel"><h3>Outstanding waiter stock</h3>
-            {tabs.map(tab=><div className="waiter" key={tab.id}><b>{tab.staff_members?.full_name}</b><small>{tab.table_label || "No table"}</small>
+            {tabs.map(tab=><div className="waiter" key={tab.id}>
+              <div className="line"><b>{tab.staff_members?.full_name} · {tab.table_label || "No table"}</b><button onClick={()=>collectWaiterTab(tab)}>Collect / settle</button></div>
               {(tab.waiter_issues||[]).map((item:any)=><div className="line" key={item.id}>
                 <span>{item.products?.name}: {item.quantity-item.returned_quantity} outstanding</span>
                 <button className="soft" onClick={()=>returnStock(item)}>Record return</button>
