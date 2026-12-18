@@ -933,6 +933,15 @@ export type Database = {
         Args: { p_issue_id: string; p_quantity: number }
         Returns: undefined
       }
+      settle_waiter_tab: {
+        Args: {
+          p_amount_received: number
+          p_notes?: string
+          p_payment_method: string
+          p_waiter_tab_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
