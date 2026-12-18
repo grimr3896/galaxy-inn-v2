@@ -1,6 +1,9 @@
-node_modules
-.next
-.env
-.env.local
-.vercel
-*.tsbuildinfo
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.data/
