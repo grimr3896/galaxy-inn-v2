@@ -1,32 +1,25 @@
-# GALAXY Supabase migration
+# GALAXY INN V2 — Supabase database
 
-The GALAXY Supabase project now contains the core POS schema (businesses, allowlisted profiles, application sessions, inventory, sales, finance, cash-ups, waiter accountability, device authorisations and audit logs).
+Project: `wjrrcvljhkciuzgmdxck` (EU West / Ireland).
 
-## Initial administrator allowlist
+The migration `20261218235939_galaxy_inn_v2_core_schema.sql` creates the PostgreSQL schema from the current POS data model in `server/db.ts`: roles, profiles, categories, products, pour variants, inventories, stock batches, bottles, stock movements, device authorisations, customers, sales, sale items, payments, expenses, cash-ups, suspended orders, audit logs, business settings, waiters, waiter issuances, collections, returns, and incidents.
 
-- `tonylangat3896@gmail.com` — `ADMIN_1` / owner scope `ADMIN_1`
-- `mosesmutai10@gmail.com` — `ADMIN_2` / owner scope `ADMIN_2`
+The migration seeds only the three role definitions and the single business-settings row. It does not create passwords, users, product records, or sales data.
 
-The database trigger assigns the two allowlisted email addresses their corresponding administrator roles. Other authenticated sign-ups currently receive the CASHIER role; public sign-up must be disabled or restricted in Supabase Auth before production. No passwords are stored in SQL or source control. Create/invite each administrator through Supabase Auth and use Supabase's password reset/invitation flow.
+## Important: application connection status
 
-## Session lifetime
+The database schema has been created in Supabase, but the Express application is **not yet using PostgreSQL for its live POS queries**. The existing route modules depend on the synchronous `node:sqlite` API (`db.prepare().get/all/run`) and SQLite-specific transaction behavior. PostgreSQL drivers are asynchronous, so replacing the adapter requires a coordinated conversion of authentication, inventory, sales, finance, waiter, and device operations to asynchronous PostgreSQL queries and real SQL transactions. Simply adding a connection string or a health-check would not connect the actual POS data operations.
 
-`public.app_sessions` is intended for three-hour application sessions, but the current SQLite Express authentication implementation issues stateless signed sessions. The session TTL in `server/auth.ts` has been set to three hours and production now requires a stable `SESSION_SECRET` (at least 32 characters). Supabase-backed session creation, revocation, and per-request validation against `app_sessions` remain to be implemented. This is separate from Supabase Auth JWT expiry/refresh settings.
+Until that conversion and tests are complete, the running application continues to use its existing SQLite database. Do not assume POS data has been moved to Supabase; no SQLite data was copied.
 
-## Owner separation
+## Connection and secrets
 
-Owner-managed stock and expense tables use `owner_code` and RLS. An administrator can manage only records for their own owner scope; shared expenses remain visible to both administrators. Sales headers and shared operational records remain business-wide so cashiers and both administrators can reconcile the same till.
+When the Express migration is implemented, configure the hosted runtime with a private PostgreSQL connection string (`DATABASE_URL`) obtained from Supabase Dashboard → Project Settings → Database → Connection string. Use the Supavisor session pooler connection for long-lived Node server deployments where appropriate. Keep the password in the host's secret/environment settings only. Never commit it, put it in a `VITE_*` variable, or expose a service-role/secret key to the browser.
 
-## Application migration status
+## Security
 
-The existing Express routes still use the local SQLite adapter in `server/db.ts`. Do not deploy this app as Supabase-backed until the auth and all route modules have been migrated to Supabase/Postgres transactions and verified. In particular, sales, inventory movements, waiter issuances/collections/returns, and offline replay must be implemented as atomic/idempotent database operations. Do not dual-write SQLite and Postgres.
+The migration revokes direct table and sequence privileges from the `anon` and `authenticated` API roles. The Supabase security advisor still reports RLS disabled on the 27 public tables. Before exposing any table through the Data API, enable RLS and add policies appropriate to the trusted Express authentication model. Do not add broad `USING (true)` policies. The current Express custom session tokens are not Supabase Auth JWTs, so the existing owner-scope policy migration from the earlier schema is not compatible and has been retired as a no-op.
 
-Required client configuration:
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY` (or publishable key)
+## Migration workflow
 
-Required server-only configuration if a trusted backend needs elevated operations:
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY` (never expose to Vite/browser variables)
-
-Use the authenticated user's JWT for normal data operations so Postgres RLS is enforced. Never use the service role key for ordinary user CRUD.
+Apply future DDL changes through versioned files in `supabase/migrations/` and verify them against the live project before deploying application changes.
